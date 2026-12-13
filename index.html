@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgroGestão Pro - Manejo e Controle Financeiro</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- SheetJS para exportar Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+  <!-- TELA DE LOGIN E CADASTRO -->
+  <div id="auth-screen" class="auth-container">
+    <div class="auth-card">
+      <h1>🌱 AgroGestão Pro</h1>
+      <p class="subtitle">Gestão de Estoque, Manejo por Talhão e Custos de Safra</p>
+
+      <div class="tabs">
+        <button id="tab-login" class="tab active" onclick="switchAuthTab('login')">Entrar</button>
+        <button id="tab-register" class="tab" onclick="switchAuthTab('register')">Criar Conta</button>
+      </div>
+
+      <form id="auth-form" onsubmit="handleAuth(event)">
+        <label>E-mail do Produtor / Empresa</label>
+        <input type="email" id="auth-email" placeholder="seu@email.com" required />
+
+        <label>Senha</label>
+        <input type="password" id="auth-password" placeholder="Mínimo 6 caracteres" minlength="6" required />
+
+        <div id="terms-box" class="terms-check hidden">
+          <input type="checkbox" id="accept-terms" />
+          <label for="accept-terms">
+            Li e concordo com os <a href="#" onclick="openModal('modal-terms')">Termos de Uso</a> e a 
+            <a href="#" onclick="openModal('modal-privacy')">Política de Privacidade</a>.
+          </label>
+        </div>
+
+        <button type="submit" id="auth-submit-btn" class="btn-primary">Entrar no Sistema</button>
+      </form>
+      <p id="auth-message" class="feedback-msg"></p>
+    </div>
+  </div>
+
+  <!-- SISTEMA PRINCIPAL (LOGADO) -->
+  <div id="app-screen" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span>🌱 <strong>AgroGestão Pro</strong></span>
+        <small id="user-email-display"></small>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn-outline" onclick="openModal('modal-security')">🔒 Senha</button>
+        <button class="btn-danger-outline" onclick="logout()">Sair</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- 1. ENTRADA DE ESTOQUE -->
+      <section class="card">
+        <h2>1. Entrada de Estoque / Compras</h2>
+        <div class="tabs">
+          <button id="stock-tab-new" class="tab active" onclick="switchStockTab('new')">Novo Produto</button>
+          <button id="stock-tab-restock" class="tab" onclick="switchStockTab('restock')">Reabastecer Existente</button>
+        </div>
+
+        <!-- Novo Produto -->
+        <form id="form-new-product" onsubmit="cadastrarProduto(event)">
+          <div class="grid-2">
+            <div>
+              <label>Nome do Insumo / Produto</label>
+              <input type="text" id="prod-nome" placeholder="Ex: Ureia Agrícola, Glifosato..." required />
+            </div>
+            <div>
+              <label>Unidade de Medida</label>
+              <select id="prod-unidade" required>
+                <optgroup label="Contagem / Embalagem">
+                  <option value="sem">Sementes (sem)</option>
+                  <option value="pct">Pacote (pct)</option>
+                  <option value="un">Unidade (un)</option>
+                  <option value="saca">Saca de Sementes (60.000 sem)</option>
+                  <option value="cx">Caixa (cx)</option>
+                  <option value="dose">Dose</option>
+                </optgroup>
+                <optgroup label="Volume">
+                  <option value="L" selected>Litros (L)</option>
+                  <option value="ml">Mililitros (ml)</option>
+                  <option value="gal">Galão (gal)</option>
+                  <option value="m3">Metro Cúbico (m³)</option>
+                </optgroup>
+                <optgroup label="Massa / Peso">
+                  <option value="Kg">Quilos (Kg)</option>
+                  <option value="g">Gramas (g)</option>
+                  <option value="t">Tonelada (t)</option>
+                </optgroup>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div>
+              <label>Quantidade Comprada</label>
+              <input type="number" step="0.01" min="0.01" id="prod-qtd" placeholder="Ex: 100" required />
+            </div>
+            <div>
+              <label>Tipo de Valor Informado</label>
+              <select id="prod-tipo-valor">
+                <option value="total">Valor TOTAL Pago (R$)</option>
+                <option value="unitario">Valor UNITÁRIO (R$)</option>
+              </select>
+            </div>
+            <div>
+              <label>Valor (R$)</label>
+              <input type="number" step="0.01" min="0" id="prod-valor" placeholder="Ex: 1500.00" required />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">Cadastrar Novo Produto</button>
+        </form>
+
+        <!-- Reabastecer Existente -->
+        <form id="form-restock-product" class="hidden" onsubmit="reabastecerProduto(event)">
+          <div class="grid-2">
+            <div>
+              <label>Selecione o Produto</label>
+              <select id="restock-prod-id" required></select>
+            </div>
+            <div>
+              <label>Quantidade Adicionada</label>
+              <input type="number" step="0.01" min="0.01" id="restock-qtd" placeholder="Ex: 50" required />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Tipo de Valor Informado</label>
+              <select id="restock-tipo-valor">
+                <option value="total">Valor TOTAL Pago (R$)</option>
+                <option value="unitario">Valor UNITÁRIO (R$)</option>
+              </select>
+            </div>
+            <div>
+              <label>Valor (R$)</label>
+              <input type="number" step="0.01" min="0" id="restock-valor" placeholder="Ex: 750.00" required />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">Adicionar ao Estoque Existente</button>
+        </form>
+
+        <h3>Produtos no Estoque</h3>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th>Estoque Restante</th>
+                <th>Custo Médio Unit.</th>
+                <th>Valor em Estoque</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-estoque"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 2. LANÇAR MANEJO / APLICAÇÃO -->
+      <section class="card">
+        <h2>2. Lançar Manejo / Aplicação (Gasto Proporcional)</h2>
+        <form onsubmit="lancarManejo(event)">
+          <div class="grid-2">
+            <div>
+              <label>Produto Aplicado</label>
+              <select id="manejo-prod-id" required></select>
+            </div>
+            <div>
+              <label>Talhão / Área / Pomar</label>
+              <input type="text" id="manejo-talhao" placeholder="Ex: Talhão 01 - Maçã Gala" required />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Quantidade Utilizada</label>
+              <input type="number" step="0.01" min="0.01" id="manejo-qtd" placeholder="Ex: 12.5" required />
+            </div>
+            <div>
+              <label>Data da Aplicação</label>
+              <input type="date" id="manejo-data" required />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">Lançar Manejo Proporcional</button>
+        </form>
+      </section>
+
+      <!-- 3. RELATÓRIO DE GASTOS -->
+      <section class="card">
+        <div class="report-header">
+          <h2>3. Relatório de Gastos por Talhão</h2>
+          <button class="btn-success" onclick="exportarExcel()">📥 Baixar Excel (.xlsx)</button>
+        </div>
+
+        <div class="filter-bar">
+          <select id="filtro-talhao" onchange="renderizarManejos()">
+            <option value="">Todos os Talhões</option>
+          </select>
+          <div class="total-badge">
+            Total Gasto: <strong id="total-gasto">R$ 0,00</strong>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Talhão</th>
+                <th>Produto</th>
+                <th>Qtd Usada</th>
+                <th>Custo (R$)</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-manejos"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>AgroGestão Pro © 2026 — Gestão Rural Inteligente</p>
+      <div>
+        <a href="#" onclick="openModal('modal-terms')">Termos de Uso</a> | 
+        <a href="#" onclick="openModal('modal-privacy')">Política de Privacidade</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL: ALTERAR SENHA -->
+  <div id="modal-security" class="modal hidden">
+    <div class="modal-content">
+      <h3>Configurações de Segurança</h3>
+      <form onsubmit="atualizarSenha(event)">
+        <label>Nova Senha (mínimo 6 caracteres)</label>
+        <input type="password" id="nova-senha" minlength="6" required />
+        <div class="modal-actions">
+          <button type="button" class="btn-outline" onclick="closeModal('modal-security')">Cancelar</button>
+          <button type="submit" class="btn-primary">Atualizar Minha Senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: TERMOS DE USO -->
+  <div id="modal-terms" class="modal hidden">
+    <div class="modal-content legal">
+      <h3>Termos de Uso - AgroGestão Pro</h3>
+      <p><strong>1. Objeto:</strong> O AgroGestão Pro é uma plataforma digital destinada ao controle de estoque de insumos agrícolas, registro de aplicações por talhão e apuração de custos operacionais.</p>
+      <p><strong>2. Conta e Responsabilidade:</strong> O usuário é responsável pela veracidade dos dados lançados e pela guarda de suas credenciais de acesso.</p>
+      <p><strong>3. Disponibilidade e Planos:</strong> O serviço pode oferecer funcionalidades gratuitas e planos por assinatura. Reservamo-nos o direito de atualizar recursos visando melhorias técnicas e de segurança.</p>
+      <p><strong>4. Limitação Técnica:</strong> Os cálculos financeiros e proporcionais auxiliam na gestão administrativa, não substituindo recomendações agronômicas oficiais ou receituário agronômico.</p>
+      <button class="btn-primary" onclick="closeModal('modal-terms')">Fechar</button>
+    </div>
+  </div>
+
+  <!-- MODAL: POLÍTICA DE PRIVACIDADE -->
+  <div id="modal-privacy" class="modal hidden">
+    <div class="modal-content legal">
+      <h3>Política de Privacidade (LGPD)</h3>
+      <p><strong>1. Dados Coletados:</strong> Coletamos apenas seu endereço de e-mail para autenticação e os dados operacionais inseridos por você (estoque, talhões e manejos).</p>
+      <p><strong>2. Isolamento e Segurança:</strong> Seus registros são armazenados em banco de dados protegido por políticas de isolamento por usuário (Row Level Security), garantindo que terceiros não tenham acesso às suas informações.</p>
+      <p><strong>3. Compartilhamento:</strong> Não vendemos nem compartilhamos seus dados agrícolas ou financeiros com terceiros.</p>
+      <p><strong>4. Seus Direitos:</strong> Você pode exportar seus relatórios a qualquer momento em Excel ou solicitar a exclusão definitiva de sua conta e dados.</p>
+      <button class="btn-primary" onclick="closeModal('modal-privacy')">Fechar</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
